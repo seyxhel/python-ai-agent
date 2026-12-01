@@ -1,10 +1,32 @@
-# OpenRouter First Agent
+# Python AI Agent
 
 A beginner-friendly local AI agent project inspired by the Hugging Face Agents
 Course. It uses OpenRouter for model inference and Gradio for chat, with three
 local tools: current time, safe arithmetic, and text statistics. The interface
 starts with a welcome message and has an in-page sun/moon theme toggle; it does
 not show suggested prompt examples.
+
+🔗 Live Demo: https://python-ai-agent-jx4t.onrender.com/
+
+## Features
+
+- AI-powered conversational interface
+- OpenRouter LLM integration
+- Tool calling capabilities
+- Think → Act → Observe → Final Answer workflow
+- Current Time Tool
+- Calculator Tool
+- Text Analysis Tool
+- Environment-based API key management
+- Local and cloud deployment support
+
+## Tech Stack
+
+- Python
+- OpenRouter API
+- Gradio
+- python-dotenv
+- Render
 
 ## Folder structure
 
