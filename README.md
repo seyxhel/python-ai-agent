@@ -2,7 +2,9 @@
 
 A beginner-friendly local AI agent project inspired by the Hugging Face Agents
 Course. It uses OpenRouter for model inference and Gradio for chat, with three
-local tools: current time, safe arithmetic, and text statistics.
+local tools: current time, safe arithmetic, and text statistics. The interface
+starts with a welcome message and has an in-page sun/moon theme toggle; it does
+not show suggested prompt examples.
 
 ## Folder structure
 
@@ -74,8 +76,11 @@ This project includes a `render.yaml` Blueprint. To deploy it:
 
 The app listens on Render's assigned `PORT` and binds to `0.0.0.0`. The
 Blueprint uses Render's free web-service plan. Free services can spin down when
-idle, and their local filesystem is temporary. This app does not persist chat
-history, so conversations are not restored after a restart or new session.
+idle, and their local filesystem is temporary. The app saves one active
+conversation in the visitor's browser storage, so a refresh or Render restart
+does not lose it in that same browser. It does not keep a server-side chat
+history, provide an account-based history list, or sync conversations across
+devices. Clearing the browser's site data resets the saved conversation.
 
 ## Quick testing without a `.env` file
 
@@ -88,11 +93,17 @@ If neither location contains a key, the chat displays a friendly setup message.
 
 ## Model selection
 
-`agent.py` defaults to OpenRouter's `openrouter/free` model router. The router
-selects an available free model when possible; availability and tool-calling
-support can vary. To choose another model, change `OPENROUTER_MODEL` in
-`agent.py` to its OpenRouter model ID. You can also set `OPENROUTER_MODEL` in
-your environment. Choose a model that supports OpenAI-compatible tool calling.
+`agent.py` defaults to OpenRouter's `google/gemma-4-31b-it:free`, which
+currently supports tool calling. This pins the same model across turns. Free
+model availability can change; check the OpenRouter model catalog if it becomes
+unavailable. To choose another model, change `OPENROUTER_MODEL` in `agent.py`
+to its OpenRouter model ID, or set `OPENROUTER_MODEL` in your environment or
+Render settings. Choose a model that supports OpenAI-compatible tool calling.
+
+OpenRouter's free-model request quota applies across free models, not just one
+model. Changing from one free model to another does not reset or bypass that
+quota. Check OpenRouter's current limits for the daily allowance. Paid Qwen
+models require credits; a Qwen model is not exempt from model/provider limits.
 
 ## How the agent works
 
@@ -111,6 +122,16 @@ The calculator parses expressions into Python's abstract syntax tree and
 evaluates only a small allowlist of arithmetic operators. It never uses
 `eval()`.
 
+The light/dark toggle changes the page in place and remembers the selection in
+the browser's local storage. It does not reload the page.
+
+The app also saves only the current conversation in browser storage and restores
+it after refresh. On each request, it sends the full active conversation to the
+model, so user-provided names and details can be used in follow-up answers. No
+account or login is required. The conversation is local to that browser and
+device; clearing the browser's site data removes it. Very long chats can still
+eventually exceed the selected model's context limit.
+
 ## Tools
 
 - **Current time** — Current time in an IANA timezone, such as `UTC` or
@@ -124,6 +145,8 @@ evaluates only a small allowlist of arithmetic operators. It never uses
 
 - **Invalid API key / unauthorized:** Confirm that the `.env` file is named
   exactly `.env` and that the key is copied without quotes or extra spaces.
+- **Rate limit reached:** Wait for the OpenRouter limit to reset, or choose
+  another available model in `agent.py`.
 - **Model/tool error:** Choose an OpenRouter model that is currently available
   to your account and supports tool calling.
 - **Connection or timeout:** Check your network connection and try again.

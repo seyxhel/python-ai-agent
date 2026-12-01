@@ -16,9 +16,10 @@ from tools import AVAILABLE_TOOLS, TOOL_DEFINITIONS
 # The .env value takes precedence; do not commit a real API key to source control.
 OPENROUTER_API_KEY = "PASTE_YOUR_OPENROUTER_API_KEY_HERE"
 
-# Change this model ID to any OpenRouter model that supports tool calling.
-# The router's free-model selector is used by default when available.
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "openrouter/free")
+# Change this to another OpenRouter model ID that supports tool calling.
+# This free, tool-capable model is pinned instead of routing to a different
+# model on different turns.
+OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "google/gemma-4-31b-it:free")
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 MAX_TOOL_ROUNDS = 5
 
@@ -27,6 +28,13 @@ Answer clearly and concisely. Use the available tools when they are useful:
 - current_time for the current time in a timezone
 - calculate for arithmetic
 - analyze_text for text statistics
+The conversation messages included after this system message are your memory for
+this chat. Review earlier turns for names, preferences, facts, and decisions the
+user shared, and use them when answering follow-up questions. Do not say you
+cannot remember something if it appears in the supplied conversation. If a
+detail does not appear there, say it has not been shared in this chat.
+If the user assigns you a name, use the latest name they assigned when asked
+what your name is.
 Do not claim to have used a tool unless a tool result is present in the conversation.
 The tool results are observations; use them to produce the final answer.
 Never reveal private chain-of-thought. A brief explanation of what you did is fine."""
@@ -70,11 +78,25 @@ def _request_model(messages: list[dict[str, Any]], api_key: str) -> dict[str, An
         with urlopen(request, timeout=90) as response:
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
-        # OpenRouter often includes a useful explanation in its JSON error body.
-        details = error.read().decode("utf-8", errors="replace")
+        if error.code == 429:
+            raise RuntimeError(
+                "OpenRouter is rate-limiting requests for this model. Please wait "
+                "for your limit to reset, or choose another available model in "
+                "`agent.py`."
+            ) from error
+        if error.code in (401, 403):
+            raise RuntimeError(
+                "OpenRouter rejected the API key or it does not have access to "
+                "this model. Check `OPENROUTER_API_KEY` and your model access."
+            ) from error
+        if error.code == 402:
+            raise RuntimeError(
+                "OpenRouter reports that this request requires available credits. "
+                "Check your OpenRouter account balance or choose a free model."
+            ) from error
         raise RuntimeError(
-            f"OpenRouter returned HTTP {error.code}. "
-            f"Check your API key, model name, and account access. {details}"
+            f"OpenRouter request failed with HTTP {error.code}. Check your API "
+            "key, selected model, and OpenRouter service status."
         ) from error
     except URLError as error:
         raise RuntimeError(
@@ -127,9 +149,9 @@ def run_agent(user_message: str, history: list[Any] | None = None) -> str:
     if not user_message.strip():
         return "Please enter a message so the agent knows what to help with."
 
-    # Keep only recent plain-text turns and exclude unexpected roles/content.
+    # Forward the full active chat so earlier user facts remain available.
     prior_messages: list[dict[str, str]] = []
-    for item in (history or [])[-12:]:
+    for item in history or []:
         if isinstance(item, dict):
             role = item.get("role")
             content = item.get("content")
@@ -148,7 +170,7 @@ def run_agent(user_message: str, history: list[Any] | None = None) -> str:
         *prior_messages,
         {"role": "user", "content": user_message},
     ]
-    trace = ["**Think** — Checking whether a tool can help with your request."]
+    trace = ["**Think** — Let me consider your request."]
     tools_used = False
 
     for round_number in range(MAX_TOOL_ROUNDS + 1):
